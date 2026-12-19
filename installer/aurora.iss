@@ -1,5 +1,5 @@
 #define AppName "Aurora VPN"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 
 [Setup]
 AppId={{68184CD1-1D14-4DC2-BEE4-125BB594540B}
@@ -26,7 +26,7 @@ CloseApplications=yes
 CloseApplicationsFilter=AuroraVPN.exe
 RestartApplications=no
 UninstallDisplayName={#AppName}
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.1.1.0
 VersionInfoDescription=Aurora VPN Windows installer
 InfoBeforeFile=install-notes.txt
 

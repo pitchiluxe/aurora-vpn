@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from aurora import free_proxy, vpngate
-from aurora.core import (Canceled, choose_model, embed_credentials, fastest, guess_country,
+from aurora.core import (Canceled, Intercepted, choose_model, embed_credentials, fastest, guess_country,
     needs_credentials, validate_profile)
 from aurora.free_proxy import FreeProxy, KnownServers, WindowsProxy, parse_candidate
 from aurora.services import Store, Tunnel, latency, picker
@@ -144,11 +144,44 @@ class SearchTests(unittest.TestCase):
         with self.assertRaises(Canceled): self.free.connect('US',fastest,lambda value,message:None)
     def test_wrong_country_exit_is_rejected(self):
         p=self.pool[0]
-        with patch.object(free_proxy,'exit_ip',return_value='9.9.9.9'),patch.object(free_proxy,'exit_country',return_value='DE'):
+        with patch.object(free_proxy,'exit_ip',return_value='9.9.9.9'),patch.object(free_proxy,'exit_country',return_value='DE'),patch.object(free_proxy,'check_tls',return_value=204):
             self.assertIsNone(free_proxy.probe_candidate(p,'1.1.1.1','US'))
             self.assertEqual(free_proxy.probe_candidate(p,'1.1.1.1')['country'],'DE')
     def test_damaged_server_cache_is_ignored(self):
         self.free.known.path.write_text('[{"url":"http://127.0.0.1:1","country":"US"},5]'); self.assertEqual(self.free.known.load(),[])
+
+class InterceptionTests(unittest.TestCase):
+    server=parse_candidate('http://8.8.8.8:80','US')
+    def forged(self):
+        import requests
+        return requests.exceptions.SSLError('[SSL: CERTIFICATE_VERIFY_FAILED] self-signed certificate in certificate chain')
+    def get(self,bad):
+        """Genuine replies except for the given host, as the live interceptor behaved."""
+        def get(client,url,**options):
+            if bad in url: raise self.forged()
+            reply=Mock(status_code=204,text='loc=US\n',content=b'9.9.9.9'); reply.__enter__=lambda s:s; reply.__exit__=lambda *a:None; return reply
+        return patch('requests.Session.get',get)
+    def test_server_forging_any_checked_site_is_rejected(self):
+        with self.get('nothing.invalid'): self.assertEqual(free_proxy.probe_candidate(self.server,'1.1.1.1','US')['ip'],'9.9.9.9')
+        for site in ('google.com','cloudflare.com'):
+            with self.get(site): self.assertIsNone(free_proxy.probe_candidate(self.server,'1.1.1.1','US'),site)
+        with self.get('github.com'),patch.object(free_proxy,'TLS_URLS',('https://github.com/',)): self.assertIsNone(free_proxy.probe_candidate(self.server,'1.1.1.1','US'))
+    def test_google_must_answer_normally(self):
+        with self.get('nothing.invalid'),patch.object(free_proxy,'check_tls',return_value=200): self.assertIsNone(free_proxy.probe_candidate(self.server,'1.1.1.1','US'))
+    def connected(self,folder):
+        free=FreeProxy(Path(folder)); free.active=dict(self.server); free.direct_ip='1.1.1.1'; free.settings=Mock(); free.known.remember(self.server); return free
+    def test_interception_while_connected_disconnects_and_forgets_the_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            free=self.connected(tmp)
+            with patch.object(free_proxy,'windows_exit_ip',return_value='9.9.9.9'),self.get('https://'):
+                with self.assertRaises(Intercepted): free.healthy_ip()
+            self.assertEqual(free.known.load(),[])
+    def test_one_slow_site_does_not_disconnect(self):
+        import requests
+        with tempfile.TemporaryDirectory() as tmp:
+            free=self.connected(tmp)
+            with patch.object(free_proxy,'windows_exit_ip',return_value='9.9.9.9'),patch('requests.Session.get',side_effect=requests.ConnectTimeout()): self.assertEqual(free.healthy_ip(),'9.9.9.9')
+            self.assertEqual(len(free.known.load()),1)
 
 class RestoreTests(unittest.TestCase):
     def setUp(self):

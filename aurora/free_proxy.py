@@ -18,12 +18,16 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from urllib.parse import urlsplit
 
 import requests
-from .core import Canceled, SettingsChanged
+from .core import Canceled, Intercepted, SettingsChanged
 from .settings import recovery_guard
 
 IP_URL='https://api.ipify.org?format=json'
 HEALTH_URLS=(IP_URL,'https://checkip.amazonaws.com/')
 COUNTRY_URL='https://www.cloudflare.com/cdn-cgi/trace'
+# Some servers leave IP-lookup sites alone but forge certificates for everything else,
+# so a server must also pass a genuine TLS connection to ordinary sites.
+GOOGLE_URL='https://www.google.com/generate_204'
+TLS_URLS=('https://www.wikipedia.org/','https://github.com/','https://www.microsoft.com/','https://www.mozilla.org/','https://www.python.org/')
 # Local networks stay direct: a public proxy cannot reach them and must not see them.
 BYPASS=';'.join(['<local>','localhost','127.*','[::1]','10.*','192.168.*','169.254.*']+[f'172.{n}.*' for n in range(16,32)])
 WORKERS=24          # Few public proxies work, so test many at once without flooding the network.
@@ -72,6 +76,19 @@ def own_ip():
     except OSError: raise ValueError('No internet connection was detected. Check your network and retry.') from None
     raise ValueError('Your internet is on, but website names are not being found (DNS). Restart your router or Wi-Fi, then retry.')
 
+def forged(error):
+    """True for a bad certificate; plain connection resets are not proof of tampering."""
+    return isinstance(error,requests.exceptions.SSLError) and 'CERTIFICATE_VERIFY_FAILED' in str(error)
+
+def check_tls(proxy,url,timeout=(2,4)):
+    """Reach a site through the proxy with full certificate checks; returns the HTTP status."""
+    try:
+        with session() as client:
+            with client.get(url,proxies={'http':proxy,'https':proxy},timeout=timeout,allow_redirects=False,stream=True) as r: return r.status_code
+    except requests.exceptions.SSLError as e:
+        if forged(e): raise Intercepted('This server tried to intercept secure websites, so Aurora disconnected from it.') from e
+        raise
+
 def exit_country(proxy,timeout=(2,4)):
     """Country seen by Cloudflare for this exit, or None when unknown."""
     try:
@@ -81,7 +98,9 @@ def exit_country(proxy,timeout=(2,4)):
             values=dict(line.split('=',1) for line in r.text[:4096].splitlines() if '=' in line)
             code=values.get('loc','')
             return code if len(code)==2 and code.isalpha() and code!='XX' else None
-    except (requests.RequestException,ValueError): return None
+    except (requests.RequestException,ValueError) as e:
+        if forged(e): raise Intercepted('Forged certificate.') from e
+        return None
 
 def sources(country):
     return [
@@ -120,13 +139,19 @@ def discover(country=None):
     return values[:MAX_CANDIDATES]
 
 def probe_candidate(candidate,direct_ip,country=None):
-    """Return the candidate with measurements, or None. Wrong-country exits fail."""
+    """Return the candidate with measurements, or None.
+
+    Wrong-country exits and servers that cannot pass genuine HTTPS to Google,
+    Cloudflare and another well-known site are rejected.
+    """
     start=time.monotonic()
     try:
         address=exit_ip(candidate['url'],timeout=(2,4))
         if address==direct_ip: return None
         latency=round((time.monotonic()-start)*1000)
+        if check_tls(candidate['url'],GOOGLE_URL)!=204: return None
         actual=exit_country(candidate['url'])
+        check_tls(candidate['url'],random.choice(TLS_URLS))
         if country and actual and actual!=country: return None
         return dict(candidate,ip=address,latency_ms=latency,country=actual or candidate['country'],
                     country_verified=bool(actual))
@@ -143,7 +168,9 @@ class KnownServers:
                 and (p:=parse_candidate(str(e.get('url')),e['country']))]
     def load(self,country=None): return [p for p in self.entries() if not country or p['country']==country]
     def remember(self,server):
-        entries=[server]+[p for p in self.entries() if p['url']!=server['url']]
+        self.save([server]+[p for p in self.entries() if p['url']!=server['url']])
+    def forget(self,url): self.save([p for p in self.entries() if p['url']!=url])
+    def save(self,entries):
         try:
             temporary=self.path.with_suffix('.tmp')
             temporary.write_text(json.dumps([{'url':p['url'],'country':p['country']} for p in entries[:40]]),encoding='utf-8')
@@ -370,7 +397,15 @@ class FreeProxy:
                     raise ValueError('Windows could not securely verify the public proxy. Please choose another connection.') from error
                 continue
             if address==self.direct_ip: raise ValueError('The proxy no longer masks the direct IP.')
+            self.recheck_tls()
             return address
         raise ValueError('The public proxy stopped responding to both connection checks. Connect again to use another server.')
+    def recheck_tls(self):
+        """A server can start intercepting later, so a different site is checked each time."""
+        active=self.active; url=active and active.get('url')
+        if not url: return
+        try: check_tls(url,random.choice((GOOGLE_URL,)+TLS_URLS))
+        except Intercepted: self.known.forget(url); raise
+        except requests.RequestException: pass  # One slow site is not a reason to disconnect.
     def disconnect(self):
         self.cancel.set(); self.settings.restore(); self.active=None

@@ -10,7 +10,7 @@ A Windows app that connects you through a free web proxy, a free VPN server, or 
 | **Free VPN** (VPN Gate) | Whole PC | OpenVPN Community, administrator approval |
 | **My VPN profiles** | Whatever the profile routes | WireGuard or OpenVPN Community, administrator approval |
 
-**The free web proxy is not a full VPN.** UDP, games and apps with their own network settings stay direct. Public proxy and VPN Gate operators are strangers who may log traffic. HTTPS sites keep their normal encryption; Aurora never disables certificate checks. Do not use free servers for sensitive sign-ins.
+**The free web proxy is not a full VPN.** UDP, games and apps with their own network settings stay direct. Public proxy and VPN Gate operators are strangers who may log traffic. HTTPS sites keep their normal encryption; Aurora never disables certificate checks. **If your browser shows a certificate or privacy warning while connected, disconnect and do not continue past it.** Do not use free servers for sensitive sign-ins.
 
 Aurora asks once before changing Windows proxy settings. The previous settings are saved first and restored on disconnect, exit, failed activation, Windows shutdown, or the next launch after a crash. In the installed version, a one-time sign-in entry also restores them if the PC restarts while connected. Proxy changes you make yourself are kept. Local network addresses always stay direct.
 
@@ -18,6 +18,7 @@ Aurora asks once before changing Windows proxy settings. The previous settings a
 
 - Tests up to 300 public servers, 24 at a time, and stops once enough work. Servers that worked before are tried first.
 - Checks the exit country through Cloudflare. "Verified" means Cloudflare saw that country; otherwise it is the public list's claim.
+- Rejects servers that forge certificates: each must pass genuine HTTPS to Google, Cloudflare and another well-known site, and is rechecked while connected. This cannot catch a server that targets only sites Aurora does not check.
 - **Cancel** at any point, and **Try another server** while connected.
 - Reconnects automatically, up to three times, to a different proxy. Traffic is direct in between.
 - Notification-area icon, connect on open, start with Windows (installed version).
@@ -28,7 +29,7 @@ Aurora asks once before changing Windows proxy settings. The previous settings a
 
 ## Install
 
-Download `AuroraVPN-Setup-1.1.0-x64.exe` from the [Releases page](https://github.com/pitchiluxe/aurora-vpn/releases) and run it. It installs for your account with Start menu and desktop shortcuts, and upgrades earlier versions. Python is not required. The build is unsigned. Profiles and settings are kept when uninstalling.
+Download `AuroraVPN-Setup-1.1.1-x64.exe` from the [Releases page](https://github.com/pitchiluxe/aurora-vpn/releases) and run it. It installs for your account with Start menu and desktop shortcuts, and upgrades earlier versions. Python is not required. The build is unsigned. Profiles and settings are kept when uninstalling.
 
 From source (Python 3.11+, 64-bit):
 
@@ -49,7 +50,7 @@ Profiles, keys and provider passwords are stored in `%LOCALAPPDATA%\AuroraVPN`, 
 
 There is no firewall kill switch and no DNS or IPv6 leak protection. If a connection drops, traffic returns to your normal connection. WireGuard needs a recent handshake, so an idle split-tunnel profile without `PersistentKeepalive` can appear stale after 180 seconds. Aurora warns when a VPN connects but your public IP does not change. This is not an audited privacy product. During heavy testing, new connections on the test PC stalled once; the cause is unknown. Later tests passed with the Portmaster firewall running.
 
-Services contacted: Proxifly (via jsDelivr), ProxyScrape and Geonode for server lists; vpngate.net; api.ipify.org and checkip.amazonaws.com for your public IP; Cloudflare for exit country; ollama.com only if you install Ollama.
+Services contacted: Proxifly (via jsDelivr), ProxyScrape and Geonode for server lists; vpngate.net; api.ipify.org and checkip.amazonaws.com for your public IP; Cloudflare for exit country; Google, Wikipedia, GitHub, Microsoft, Mozilla and Python.org to check a server's HTTPS; ollama.com only if you install Ollama.
 
 ## Source layout
 

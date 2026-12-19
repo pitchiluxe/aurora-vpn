@@ -1,3 +1,9 @@
+# Version 1.1.1
+
+Security fix. In 1.1.0 a server only had to pass certificate checks for an IP-lookup site. A live Netherlands server passed that check while presenting forged certificates ("Internal Proxy CA") for Google, GitHub, Wikipedia and Cloudflare; Chrome blocked it. Servers must now pass genuine HTTPS to Google, Cloudflare and one other well-known site, and are rechecked while connected.
+
+Automated: 86 tests.
+
 # Version 1.1.0
 
 Automated: 82 tests (`python -m unittest discover -s tests`), covering validation, search, cancel, reconnect, restore, recovery, VPN Gate parsing and the window's connection flow.

@@ -14,6 +14,9 @@ UNKNOWN_COUNTRY = 'XX'
 class Canceled(ValueError):
     """The user stopped the operation; this is not a failure."""
 
+class Intercepted(ValueError):
+    """The server presented a forged certificate, so it can read or alter traffic."""
+
 class SettingsChanged(ValueError):
     """The user or another app replaced the proxy; never reconnect over that."""
 
