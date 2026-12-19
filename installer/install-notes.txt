@@ -1,0 +1,13 @@
+Aurora VPN 1.1
+
+This installer includes everything Aurora needs to run. Python is not required.
+
+Free web proxy: press Quick connect. Aurora finds and tests free public servers, then changes your Windows proxy settings with your permission and restores them when you disconnect. Only apps that use Windows proxy settings are covered. Operators of public servers may log traffic, and servers may be slow or unavailable.
+
+Free VPN (VPN Gate) and your own VPN profiles: these create a VPN connection for the PC. Install the free OpenVPN Community app, or WireGuard for WireGuard profiles. Aurora asks Windows for administrator approval when needed. VPN Gate servers are run by volunteers who may keep logs.
+
+Local AI is optional. If Ollama is running, a model on your PC can choose between working servers. Otherwise Aurora uses the fastest one.
+
+Uninstall through Windows Installed apps. VPN profiles and settings stay in your local AuroraVPN data folder when the app is uninstalled.
+
+Aurora has no firewall kill switch and does not enforce DNS or IPv6 leak protection. This build is unsigned.
