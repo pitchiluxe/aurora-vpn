@@ -122,7 +122,7 @@ class SearchTests(unittest.TestCase):
     def test_excluded_server_is_not_reused(self):
         bad=self.pool[49]['id']; server,_=self.connect(self.only(50,60),exclude={bad}); self.assertNotEqual(server['id'],bad)
         self.free.disconnect()
-        with self.assertRaisesRegex(ValueError,'None of the free servers'): self.connect(self.only(50),exclude={bad})
+        with self.assertRaisesRegex(ValueError,'both working and safe'): self.connect(self.only(50),exclude={bad})
     def test_does_not_wait_for_slow_probes_after_success(self):
         release=threading.Event(); self.addCleanup(release.set); good=self.only(1,2,3,4)
         def probe(p,direct,country): return good(p,direct,country) or (release.wait(20) and None)
@@ -134,6 +134,14 @@ class SearchTests(unittest.TestCase):
     def test_empty_lists_have_a_clear_message(self):
         self.pool.clear()
         with self.assertRaisesRegex(ValueError,'No public servers'): self.connect(self.only())
+    def test_search_gives_up_after_the_time_limit(self):
+        release=threading.Event(); self.addCleanup(release.set)
+        with patch.object(free_proxy,'SEARCH_SECONDS',.3),self.assertRaisesRegex(ValueError,'both working and safe'): self.connect(lambda *a:release.wait(20) and None)
+    def test_likely_servers_are_tested_first(self):
+        rows=[{'proxy':f'http://8.8.8.{n}:80','protocol':'http','https':n>90} for n in range(1,100)]
+        reply=Mock(); reply.iter_content.return_value=[__import__('json').dumps(rows).encode()]; reply.__enter__=lambda s:s; reply.__exit__=lambda *a:None
+        with patch('requests.Session.get',return_value=reply): found=free_proxy.fetch_source(('US','list','https://x'))
+        self.assertEqual(sum(p['likely'] for p in found),9)
     def test_cancel_is_quick_and_changes_nothing(self):
         release=threading.Event(); self.addCleanup(release.set)
         threading.Timer(.2,lambda:self.free.cancel.set()).start(); start=time.monotonic()

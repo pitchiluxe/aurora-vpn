@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from urllib.parse import urlsplit
 
 import requests
-from .core import Canceled, Intercepted, SettingsChanged
+from .core import Canceled, Intercepted, NoServers, SettingsChanged
 from .settings import recovery_guard
 
 IP_URL='https://api.ipify.org?format=json'
@@ -31,7 +31,8 @@ TLS_URLS=('https://www.wikipedia.org/','https://github.com/','https://www.micros
 # Local networks stay direct: a public proxy cannot reach them and must not see them.
 BYPASS=';'.join(['<local>','localhost','127.*','[::1]','10.*','192.168.*','169.254.*']+[f'172.{n}.*' for n in range(16,32)])
 WORKERS=24          # Few public proxies work, so test many at once without flooding the network.
-MAX_CANDIDATES=300
+MAX_CANDIDATES=2000 # Often fewer than 1 in 200 listed servers is both alive and safe.
+SEARCH_SECONDS=90   # Give up only after this long without a usable server.
 ENOUGH=4            # Stop searching once this many verified servers are found.
 GRACE=3             # Seconds to look for a faster one after the first success.
 
@@ -118,15 +119,18 @@ def fetch_source(request):
                 if size>5_000_000: raise ValueError('Proxy list exceeds the size limit.')
                 chunks.append(chunk)
             body=b''.join(chunks).decode('utf-8-sig')
-        if kind=='text': values=body.splitlines()
+        if kind=='text': values=body.splitlines(); likely=set()
         else:
-            values=[]; items=json.loads(body)
+            values=[]; likely=set(); items=json.loads(body)
             for item in items['data'] if kind=='data' else items:
                 raw=item.get('proxy')
                 if not raw and item.get('ip') and item.get('port'):
                     raw=f"{item.get('protocol') or 'http'}://{item['ip']}:{item['port']}"
-                if isinstance(raw,str): values.append(raw)
-        return [p for raw in values if (p:=parse_candidate(raw,country))]
+                if isinstance(raw,str):
+                    values.append(raw)
+                    # The lists' own quality hints only decide the order of testing.
+                    if item.get('https') is True or (isinstance(item.get('upTime'),(int,float)) and item['upTime']>=80): likely.add(raw)
+        return [dict(p,likely=raw in likely) for raw in values if (p:=parse_candidate(raw,country))]
     except (requests.RequestException,ValueError,TypeError,AttributeError,KeyError): return []
 
 def discover(country=None):
@@ -134,8 +138,9 @@ def discover(country=None):
     out={}
     with ThreadPoolExecutor(max_workers=12) as pool:
         for profiles in pool.map(fetch_source,[(c,kind,url) for c in countries for kind,url in sources(c)]):
-            for p in profiles: out.setdefault(p['id'],p)
-    values=list(out.values()); random.shuffle(values)
+            for p in profiles:
+                if p['id'] not in out or p['likely']: out[p['id']]=p
+    values=list(out.values()); random.shuffle(values); values.sort(key=lambda p:not p['likely'])
     return values[:MAX_CANDIDATES]
 
 def probe_candidate(candidate,direct_ip,country=None):
@@ -336,7 +341,7 @@ class FreeProxy:
         self.direct_ip=own_ip(); check()
         progress(5,'Finding free servers for your destination…')
         known=[p for p in self.known.load(country) if p['id'] not in exclude]; seen={p['id'] for p in known}|set(exclude)
-        errors=[]; winners=[]; first=None; total=len(known)
+        errors=[]; winners=[]; first=None; total=len(known); deadline=time.monotonic()+SEARCH_SECONDS
         pool=ThreadPoolExecutor(max_workers=WORKERS)
         try:
             # Remembered servers are tested while the public lists download.
@@ -350,7 +355,7 @@ class FreeProxy:
                         value=future.result()
                         if future is finder:
                             fresh=[p for p in value if p['id'] not in seen]; total+=len(fresh)
-                            if not total: raise ValueError('No public servers are listed for this destination right now. Try another country.')
+                            if not total: raise NoServers('No public servers are listed for this destination right now. Try another country.')
                             pending|={pool.submit(probe_candidate,p,self.direct_ip,country) for p in fresh}
                         elif value:
                             winners.append(value)
@@ -359,7 +364,9 @@ class FreeProxy:
                 if finder in pending and not winners: continue
                 tested=total-len(pending-{finder})
                 progress(10+int(70*tested/max(1,total)),f'Tested {tested} of {total} servers • {len(winners)} working')
-                if not winners: continue
+                if not winners:
+                    if time.monotonic()>deadline: break
+                    continue
                 if pending and len(winners)<ENOUGH and time.monotonic()-first<GRACE: continue
                 winners.sort(key=lambda p:p['latency_ms'])
                 progress(85,'Choosing the best server…')
@@ -376,14 +383,17 @@ class FreeProxy:
                     self.settings.restore()
                     if isinstance(error,Canceled): raise
                     errors.append(getattr(error,'winerror',None)); continue
-                self.active=dict(selected,ip=address); self.known.remember(self.active)
+                self.active=dict(selected,ip=address)
+                # Keep the spare verified servers too, so the next connection is quick.
+                for server in winners+[self.active]: self.known.remember(server)
                 return self.active,address
         finally: pool.shutdown(wait=False,cancel_futures=True)
         if errors:
             code=next((code for code in reversed(errors) if code),None)
             detail=f' (Windows error {code})' if code else ''
             raise ValueError(f'Working servers were found, but Windows could not verify a route through them{detail}. Your previous settings were restored. Please retry.')
-        raise ValueError('None of the free servers for this destination are working right now. Choose Best available or another country.')
+        raise NoServers('None of the free servers in this country are both working and safe right now.' if country else
+                        f'None of the {tested} free servers tested were both working and safe. They change often, so try again in a few minutes.')
     def healthy_ip(self):
         # One slow IP service does not establish that the proxy has disconnected.
         # Retry with a different HTTPS service through the same real Windows route.

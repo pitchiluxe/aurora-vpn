@@ -14,6 +14,9 @@ UNKNOWN_COUNTRY = 'XX'
 class Canceled(ValueError):
     """The user stopped the operation; this is not a failure."""
 
+class NoServers(ValueError):
+    """No safe free server was found for the chosen destination."""
+
 class Intercepted(ValueError):
     """The server presented a forged certificate, so it can read or alter traffic."""
 

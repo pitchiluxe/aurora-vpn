@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
-from aurora.core import Canceled, SettingsChanged
+from aurora.core import Canceled, NoServers, SettingsChanged
 from aurora.dialogs import ImportDialog, ProfilesDialog, SettingsDialog
 from aurora.services import Tunnel
 from aurora.settings import Settings
@@ -91,6 +91,13 @@ class FlowTests(unittest.TestCase):
         self.until(lambda:not self.window.isVisible()); self.assertIsNone(self.window.free.active)
     def test_closing_while_connected_disconnects_first(self):
         self.window.show(); self.connect(); self.window.close(); self.until(lambda:not self.window.isVisible()); self.assertIsNone(self.window.free.active)
+    def test_country_without_servers_offers_best_available(self):
+        w=self.window; w.country.setCurrentIndex(w.country.findData('NL')); w.free.error=NoServers('none'); w.dial.click(); self.until(lambda:w.state=='Error')
+        self.assertFalse(w.fix_btn.isHidden()); self.assertEqual(w.country.currentData(),'NL')
+        w.free.error=None; w.fix_btn.click(); self.until(lambda:w.state=='Connected')
+        self.assertIsNone(w.country.currentData()); self.assertTrue(w.fix_btn.isHidden())
+    def test_best_available_failure_does_not_offer_itself(self):
+        self.window.free.error=NoServers('none'); self.window.dial.click(); self.until(lambda:self.window.state=='Error'); self.assertTrue(self.window.fix_btn.isHidden())
     def test_declining_consent_changes_nothing(self):
         self.window.settings.set(proxy_consent=False)
         with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.No): self.window.dial.click()

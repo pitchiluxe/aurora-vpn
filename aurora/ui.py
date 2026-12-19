@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBoxLa
     QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSystemTrayIcon,
     QVBoxLayout, QWidget)
 
-from .core import COUNTRIES, Canceled, SettingsChanged, choose_model, local_models
+from .core import COUNTRIES, Canceled, NoServers, SettingsChanged, choose_model, local_models
 from .dialogs import Choice, ImportDialog, ProfilesDialog, SettingsDialog, country_box, flag
 from .free_proxy import FreeProxy, own_ip
 from .services import Store, Ollama, Tunnel, executable, measure, picker, public_ip
@@ -374,6 +374,8 @@ class Window(QMainWindow):
         self.start_connection()
     def start_connection(self):
         self.reconnects=0; self.avoid=set(); self.connect_selected()
+    def connect_best(self):
+        if self.selectable(): self.country.setCurrentIndex(0); self.start_connection()
     def connect_profile(self,profile_id):
         if not self.selectable(): self.error('Disconnect first, then choose another profile.'); return
         self.connection_mode.setCurrentIndex(self.connection_mode.findData('vpn'))
@@ -458,7 +460,9 @@ class Window(QMainWindow):
             self.set_state('Error','Cleanup is needed. Press the button to finish disconnecting.'); self.error(describe(error)); return
         if canceled: self.disconnected(); return
         if 0<self.reconnects<MAX_RECONNECTS and not self.closing: self.schedule_reconnect(); return
-        failed=self.reconnects>0; self.disconnected(); self.set_state('Error','Could not connect. Press the button to try again.'); self.error(describe(error))
+        failed=self.reconnects>0; self.disconnected(); self.set_state('Error','Could not connect. Press the button to try again.')
+        elsewhere=isinstance(error,NoServers) and self.country.currentData()
+        self.error(describe(error),('Use Best available and connect',self.connect_best) if elsewhere else None)
         if failed: self.notify('Could not reconnect. Your traffic is using your normal connection.')
     def disconnect_all(self):
         try:

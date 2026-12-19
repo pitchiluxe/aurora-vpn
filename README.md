@@ -16,7 +16,8 @@ Aurora asks once before changing Windows proxy settings. The previous settings a
 
 ## Features
 
-- Tests up to 300 public servers, 24 at a time, and stops once enough work. Servers that worked before are tried first.
+- Tests public servers 24 at a time, most promising first, for up to 90 seconds. Safe servers it finds are remembered and tried first next time.
+- If a country has no usable server, one click switches to **Best available** and connects.
 - Checks the exit country through Cloudflare. "Verified" means Cloudflare saw that country; otherwise it is the public list's claim.
 - Rejects servers that forge certificates: each must pass genuine HTTPS to Google, Cloudflare and another well-known site, and is rechecked while connected. This cannot catch a server that targets only sites Aurora does not check.
 - **Cancel** at any point, and **Try another server** while connected.
@@ -29,7 +30,7 @@ Aurora asks once before changing Windows proxy settings. The previous settings a
 
 ## Install
 
-Download `AuroraVPN-Setup-1.1.1-x64.exe` from the [Releases page](https://github.com/pitchiluxe/aurora-vpn/releases) and run it. It installs for your account with Start menu and desktop shortcuts, and upgrades earlier versions. Python is not required. The build is unsigned. Profiles and settings are kept when uninstalling.
+Download `AuroraVPN-Setup-1.1.2-x64.exe` from the [Releases page](https://github.com/pitchiluxe/aurora-vpn/releases) and run it. It installs for your account with Start menu and desktop shortcuts, and upgrades earlier versions. Python is not required. The build is unsigned. Profiles and settings are kept when uninstalling.
 
 From source (Python 3.11+, 64-bit):
 
