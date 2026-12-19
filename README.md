@@ -47,7 +47,7 @@ Profiles, keys and provider passwords are stored in `%LOCALAPPDATA%\AuroraVPN`, 
 
 ## Limits
 
-There is no firewall kill switch and no DNS or IPv6 leak protection. If a connection drops, traffic returns to your normal connection. WireGuard needs a recent handshake, so an idle split-tunnel profile without `PersistentKeepalive` can appear stale after 180 seconds. Aurora warns when a VPN connects but your public IP does not change. This is not an audited privacy product. Portmaster can delay new connections so long that Aurora and other programs time out; pause it if searches hang.
+There is no firewall kill switch and no DNS or IPv6 leak protection. If a connection drops, traffic returns to your normal connection. WireGuard needs a recent handshake, so an idle split-tunnel profile without `PersistentKeepalive` can appear stale after 180 seconds. Aurora warns when a VPN connects but your public IP does not change. This is not an audited privacy product. During heavy testing, new connections on the test PC stalled once; the cause is unknown. Later tests passed with the Portmaster firewall running.
 
 Services contacted: Proxifly (via jsDelivr), ProxyScrape and Geonode for server lists; vpngate.net; api.ipify.org and checkip.amazonaws.com for your public IP; Cloudflare for exit country; ollama.com only if you install Ollama.
 

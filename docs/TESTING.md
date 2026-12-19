@@ -6,7 +6,7 @@ Live, with an in-memory stand-in for the Windows proxy: server search against th
 
 Live on Windows with the real proxy (19 December 2026): connect, changed exit IP, health check, switch to another server, disconnect, and exact restoration of the previous settings. After a simulated crash while connected, the packaged `--restore-proxy` command restored them exactly. The installer upgraded 1.0.0 to 1.1.0 and the installed app started.
 
-Known conflict: while Portmaster was running, its connection checks were delayed so long that programs timed out. Pausing it fixed this. The search was reduced from 48 to 24 servers at a time; Aurora has not been tested with Portmaster active since.
+Unexplained stall: after heavy search testing at 48 servers at a time, new connections from many programs on the test PC timed out, and still did after a restart. The cause is unknown. It cleared around the time the Portmaster firewall was paused, but its log shows it kept checking connections throughout, including the successful tests above. The search now tests 24 servers at a time.
 
 Not tested in 1.1.0: real OpenVPN/WireGuard tunnels, the administrator restart, and automatic restore after a Windows restart.
 
